@@ -1,0 +1,28 @@
+<!doctype html><html lang=fr><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content=noindex><title>Admin | Complexe El Kasbah</title>
+<style>*{box-sizing:border-box;margin:0}body{font:15px/1.4 system-ui,sans-serif;background:#f1e4dc;color:#34101c}header{background:#5c0a28;color:#fff;padding:14px}main{max-width:900px;margin:auto;padding:12px}
+input,select,button{font:inherit;padding:8px;border:1px solid #c9a69c;border-radius:6px;background:#fff;color:#34101c;min-width:0}button{cursor:pointer;background:#5c0a28;color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.c{background:#fff;border-radius:10px;padding:10px;margin-bottom:8px;display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.kp div{background:#fff;padding:14px;border-radius:10px}.kp b{display:block;font-size:28px}
+.bar{display:flex;gap:8px;align-items:center;margin:3px 0}.bar span{width:170px;overflow:hidden;white-space:nowrap}.bar i{height:14px;background:#5c0a28;border-radius:4px}h3{margin:18px 0 6px}#save{position:sticky;bottom:8px;width:100%;padding:13px}[hidden]{display:none!important}</style>
+<header><b>Tableau de bord · Complexe El Kasbah</b></header><main>
+<div id=login class=row><input id=pw type=password placeholder="Mot de passe"><button id=go>Se connecter</button></div><p id=msg role=status></p>
+<div id=app hidden><div class=row><button id=t1>Plats</button><button id=t2>Statistiques</button></div>
+<div id=dishes><div class=row><select id=sec></select><input id=find type=search placeholder="Chercher un plat"><button id=add>+ Ajouter un plat</button></div><div id=list></div><button id=save>Enregistrer les modifications</button></div>
+<div id=stats hidden></div></div></main><script src="config.js"></script><script>
+const SECS=["Jus", "Tajines", "Desserts", "M’kilate", "Snack", "Pâtes fraîches", "Pizzas", "Grillades", "Boissons", "Pasticcio & chawarma", "Petit déjeuner"],PHOTOS=["bro", "cafe", "chaw", "cous", "crepe", "gratin", "grill", "harira", "jus", "moj", "msm", "pan", "past", "pates", "pizza", "plat", "taj", "the"],$=i=>document.getElementById(i),E=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');let pw='',items=[],dirty=false;
+const call=async(action,data={})=>{const r=await(await fetch(API,{method:'POST',body:JSON.stringify({action,pw,...data})})).json();if(r.error)throw Error(r.error);return r};
+const say=t=>$('msg').textContent=t,mark=()=>{dirty=true;say('Modifications non enregistrées')};
+$('sec').innerHTML=SECS.map(s=>`<option>${E(s)}</option>`).join('');
+const F=[[2,'Nom'],[3,'Nom arabe'],[5,'Prix en DH'],[1,'Sous-rubrique'],[4,'Description']];
+function draw(){const q=$('find').value.toLowerCase();$('list').innerHTML=items.map((r,i)=>(q?!String(r[2]).toLowerCase().includes(q):r[0]!=$('sec').value)?'':`<div class=c data-i=${i}>`+F.map(([k,l])=>`<input data-k=${k} value="${E(r[k])}" placeholder="${l}" title="${l}" aria-label="${l}">`).join('')+`<select data-k=7 aria-label="Photo"><option value="">Sans photo</option>${[...new Set([...PHOTOS,r[7]].filter(Boolean))].map(p=>`<option${p==r[7]?' selected':''}>${E(p)}</option>`).join('')}</select><select data-k=6><option value=OUI>Disponible</option><option value=NON${r[6]=='NON'?' selected':''}>Masqué</option></select><button data-del>Supprimer</button></div>`).join('')}
+$('list').oninput=e=>{const c=e.target.closest('.c');items[c.dataset.i][e.target.dataset.k]=e.target.value;mark()};
+$('list').onclick=e=>{const b=e.target.closest('[data-del]');if(!b)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Confirmer la suppression';return}items.splice(b.closest('.c').dataset.i,1);mark();draw()};
+$('sec').onchange=$('find').oninput=draw;
+$('add').onclick=()=>{$('find').value='';items.unshift([$('sec').value,'','','','','','OUI','']);mark();draw()};
+$('save').onclick=async()=>{if(items.some(r=>!String(r[2]).trim()||!String(r[5]).trim()))return say('Chaque plat doit avoir un nom et un prix.');say('Enregistrement…');try{await call('save',{items});dirty=false;say('Enregistré. Le menu est à jour.')}catch(e){say(e.message)}};
+const bars=(t,a)=>{const m=Math.max(1,...a.map(x=>x[1]));return`<h3>${t}</h3>`+(a.length?a.map(([n,v])=>`<div class=bar><span>${E(n)}</span><i style="width:${v/m*50}%"></i>${v}</div>`).join(''):'Pas encore de données')};
+$('t1').onclick=()=>{$('dishes').hidden=false;$('stats').hidden=true};
+$('t2').onclick=async()=>{$('dishes').hidden=true;$('stats').hidden=false;$('stats').textContent='Chargement…';try{const s=await call('stats');$('stats').innerHTML=`<div class=kp><div>Aujourd’hui<b>${s.today}</b></div><div>7 derniers jours<b>${s.week}</b></div><div>Visites au total<b>${s.total}</b></div></div>`+bars('Visites sur 14 jours',s.days)+bars('Visites par table',s.tables)+bars('Rubriques les plus ouvertes',s.sections)+bars('Recherches des clients',s.searches)}catch(e){$('stats').textContent=e.message}};
+$('go').onclick=async()=>{if(!API)return say('Ajoutez l’adresse Apps Script dans config.js.');pw=$('pw').value;say('Connexion…');try{items=(await call('load')).items;$('login').hidden=true;$('app').hidden=false;say('');draw()}catch(e){say(e.message)}};
+$('pw').onkeydown=e=>{if(e.key=='Enter')$('go').click()};onbeforeunload=e=>{if(dirty)e.preventDefault()};
+</script></html>
